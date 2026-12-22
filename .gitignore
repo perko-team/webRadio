@@ -1,0 +1,8 @@
+node_modules/
+.DS_Store
+# סרטוני מקור ותוצרי ביניים לא נשמרים במאגר
+*.mp4
+*.mov
+*.webm
+*-workspace/
+skill-zips/
