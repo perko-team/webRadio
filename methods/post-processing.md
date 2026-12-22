@@ -83,7 +83,7 @@ renderPipeline.outputNode = color.add( bloom( color, 0.35, 0.6, 1 ) );   // stre
 
 **Parameters:** `strength`, `radius` (spread), `threshold` (what counts as bright).
 **Performance:** A blur chain at decreasing resolutions, moderate cost.
-**Mistakes:** Threshold 0, which turns the whole image into fog. Bloom as a replacement for volumetric light.
+**Mistakes:** `Sky` pixels are far brighter than 1, so with a sky raise the threshold (4 worked in testing) or use emissive-only bloom, or the whole frame gets a white veil. Threshold 0, which turns the whole image into fog. Bloom as a replacement for volumetric light.
 
 ## Emissive-only bloom
 

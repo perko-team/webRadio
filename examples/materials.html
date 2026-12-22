@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Example</title>
+<style>body{margin:0;overflow:hidden}</style>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/webgpu":"/three/build/three.webgpu.js","three/tsl":"/three/build/three.tsl.js","three/addons/":"/three/examples/jsm/"}}</script>
+</head><body><script type="module">
+import * as THREE from 'three';
+const renderer = new THREE.WebGLRenderer();
+renderer.setSize( innerWidth, innerHeight ); document.body.appendChild( renderer.domElement );
+const scene = new THREE.Scene(); scene.background = new THREE.Color( 0x87ceeb );
+const camera = new THREE.PerspectiveCamera( 75, innerWidth / innerHeight, 0.1, 500 ); camera.position.set( 0, 4, 11 ); camera.lookAt( 0, 1.5, 0 );
+
+// --- Light the materials can respond to ---------------------------------------------------------
+renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.15;
+const sun = new THREE.DirectionalLight( 0xfff0dc, 4 ); sun.position.set( - 9, 8, 7 ); scene.add( sun );   // from the side, so relief is visible
+{	// Image-based light: a sky dome in the background color, paler at the horizon, over a dull green ground. Replaces AmbientLight.
+	const env = new THREE.Scene(), dome = new THREE.SphereGeometry( 50, 32, 32 ), p = dome.attributes.position, col = [];
+	const zenith = new THREE.Color( 0x4f93cf ), horizon = new THREE.Color( 0xd3e6ee ), soil = new THREE.Color( 0x4a5230 ), c = new THREE.Color();
+	for ( let i = 0; i < p.count; i ++ ) {
+		const y = p.getY( i ) / 50;
+		if ( y < - 0.01 ) c.copy( soil ); else c.lerpColors( horizon, zenith, Math.pow( Math.max( y, 0 ), 0.5 ) );
+		col.push( c.r, c.g, c.b );
+	}
+	dome.setAttribute( 'color', new THREE.Float32BufferAttribute( col, 3 ) );
+	env.add( new THREE.Mesh( dome, new THREE.MeshBasicMaterial( { vertexColors: true, side: THREE.BackSide } ) ) );
+	const pmrem = new THREE.PMREMGenerator( renderer );
+	scene.environment = pmrem.fromScene( env, 0.02 ).texture; scene.environmentIntensity = 0.6; pmrem.dispose();
+}
+
+// --- Procedural surfaces ------------------------------------------------------------------------
+// Each surface reads P (object-space position, meters) and `col`, and may write col, rough (roughness) and h (height in meters, becomes relief).
+const surfaces = {
+	plaster: /* glsl */`
+		float blot = fbm( P * 1.3 ), trowel = fbm( P * vec3( 7.0, 11.0, 7.0 ) );
+		col *= 0.80 + 0.38 * blot;
+		float damp = smoothstep( 0.75, 0.0, P.y + 1.5 + ( fbm( P * 3.0 ) - 0.5 ) * 0.9 );     // splash zone above the ground
+		col = mix( col, col * vec3( 0.55, 0.52, 0.46 ), damp * 0.75 );
+		col *= 1.0 - 0.25 * smoothstep( 0.55, 0.75, fbm( P * vec3( 5.0, 0.7, 5.0 ) ) ) * smoothstep( 0.0, 1.4, P.y );   // rain streaks under the eaves
+		rough = 0.92 - 0.12 * trowel; h = trowel * 0.030 + fbm( P * 30.0 ) * 0.006;`,
+	roof: /* glsl */`
+		vec3 fn = normalize( cross( dFdx( P ), dFdy( P ) ) ); if ( fn.y < 0.0 ) fn = - fn;
+		vec3 along = normalize( cross( vec3( 0.0, 1.0, 0.0 ), fn ) + vec3( 1e-5 ) );
+		vec2 q = vec2( dot( P, along ) / 0.22, ( 1.0 - P.y ) / 0.17 );                          // clay tiles, 22 cm wide
+		float row = floor( q.y ); q.x += 0.5 * mod( row, 2.0 );
+		vec2 id = vec2( floor( q.x ), row ), f = fract( q ); float k = h13( vec3( id, floor( fn.x * 2.0 + fn.z * 5.0 ) ) );
+		float arch = sqrt( max( 0.0, 1.0 - pow( abs( f.x * 2.0 - 1.0 ), 2.0 ) ) );
+		col *= 0.62 + 0.65 * k; col = mix( col, col * vec3( 0.75, 0.85, 0.95 ), step( 0.88, k ) );
+		col *= mix( 0.45, 1.0, smoothstep( 0.0, 0.45, arch ) ) * mix( 1.0, 0.5, smoothstep( 0.86, 1.0, 1.0 - f.y ) );
+		float lichen = smoothstep( 0.56, 0.68, fbm( P * 3.5 ) ); col = mix( col, vec3( 0.20, 0.19, 0.11 ), lichen * 0.5 );
+		rough = 0.72 + 0.2 * lichen + 0.12 * ( k - 0.5 ); h = arch * 0.035 + f.y * 0.02 + fbm( P * 20.0 ) * 0.006;`,
+	planks: /* glsl */`
+		vec3 bn = abs( normalize( cross( dFdx( P ), dFdy( P ) ) ) );
+		float v = ( bn.y > 0.5 ? P.z : P.y ) / 0.2 + 0.5, id = floor( v ), e = abs( fract( v ) - 0.5 ) * 2.0;    // boards, 20 cm wide
+		float k = h13( vec3( id, floor( bn * 1.5 ).xy ) );
+		vec3 g = bn.x > 0.5 ? P.zyx : P;                                                       // grain runs along the board
+		float grain = fbm( ( g + k * 9.0 ) * vec3( 2.0, 38.0, 38.0 ) ), ring = fbm( ( g + k * 5.0 ) * vec3( 1.2, 11.0, 11.0 ) );
+		col *= ( 0.65 + 0.6 * k ) * ( 0.55 + 0.55 * grain + 0.45 * ring );
+		col = mix( col, vec3( dot( col, vec3( 0.33 ) ) ) * vec3( 1.10, 1.02, 0.92 ), 0.12 );    // slightly sun-bleached
+		float gap = 1.0 - smoothstep( 0.02, 0.03 + 1.2 * fwidth( v ), ( 1.0 - e ) * 0.5 ); col *= 1.0 - 0.85 * gap;
+		rough = 0.88 - 0.25 * ring; h = grain * 0.010 - gap * 0.02;`,
+	gold: /* glsl */`
+		float smudge = fbm( P * 3.2 ), fine = fbm( P * vec3( 9.0, 30.0, 9.0 ) );
+		rough = 0.16 + 0.32 * smoothstep( 0.35, 0.65, smudge ) + 0.08 * fine;                   // handled patches against dull ones
+		col *= 0.88 + 0.14 * smudge; h = smudge * 0.012;`,
+	bark: /* glsl */`
+		float ridge = 1.0 - abs( fbm( ( P + S ) * vec3( 11.0, 2.2, 11.0 ) ) * 2.0 - 1.0 ) * 1.8;
+		col *= 0.45 + 0.8 * ridge; rough = 0.95; h = ridge * 0.05;`,
+	leaves: /* glsl */`
+		float clump = fbm( ( P + S ) * 2.6 ), leaf = fbm( ( P + S ) * 11.0 ), k = h13( S );
+		col = mix( col * 0.35, col * vec3( 1.45, 1.25, 0.9 ), smoothstep( 0.25, 0.7, clump * 0.5 + leaf * 0.5 ) );
+		col *= mix( vec3( 0.85, 0.95, 1.0 ), vec3( 1.25, 1.05, 0.8 ), k );                      // every tree a little different
+		rough = 0.75 + 0.2 * leaf; h = clump * 0.35 + leaf * 0.14;`,
+	grass: /* glsl */`
+		float field = fbm( P * 0.16 ), patchy = fbm( P * 0.9 + 7.0 ), blade = fbm( P * vec3( 15.0, 11.0, 1.0 ) );
+		col = mix( col, vec3( 0.21, 0.19, 0.065 ), smoothstep( 0.35, 0.7, field ) * 0.65 );     // dry areas
+		col *= 0.65 + 0.7 * patchy; col *= 0.5 + blade;
+		float bare = smoothstep( 0.60, 0.70, patchy * 0.75 + field * 0.3 ); col = mix( col, vec3( 0.13, 0.085, 0.05 ) * ( 0.6 + 0.8 * blade ), bare * 0.8 );
+		rough = 0.97; h = blade * 0.05 + patchy * 0.08;`,
+	window: /* glsl */`
+		vec2 w = abs( P.xy ); float aa = 0.7 * length( fwidth( P ) );
+		float frame = max( smoothstep( 0.345 - aa, 0.345 + aa, max( w.x, w.y ) ), 1.0 - smoothstep( 0.022 - aa, 0.022 + aa, min( w.x, w.y ) ) );
+		col = mix( vec3( 0.012, 0.014, 0.016 ), vec3( 0.55, 0.51, 0.43 ) * ( 0.8 + 0.4 * fbm( P * 14.0 ) ), frame );
+		rough = mix( 0.06, 0.65, frame ); h = frame * 0.02;
+		glow = ( 1.0 - frame ) * vec3( 1.0, 0.55, 0.20 ) * 0.22 * smoothstep( 0.5, - 0.35, P.y );   // the yellow, now as a warm room behind glass`
+};
+const surface = ( name, color, params = {} ) => {
+	const m = new THREE.MeshStandardMaterial( { color, ...params } );
+	m.onBeforeCompile = ( shader ) => {
+		shader.vertexShader = shader.vertexShader
+			.replace( '#include <common>', '#include <common>\nvarying vec3 vP; varying vec3 vS;' )
+			.replace( '#include <begin_vertex>', '#include <begin_vertex>\nvP = position; vS = modelMatrix[ 3 ].xyz;' );
+		shader.fragmentShader = shader.fragmentShader
+			.replace( '#include <common>', /* glsl */`#include <common>
+				varying vec3 vP; varying vec3 vS; float rough = 0.8, h = 0.0; vec3 glow = vec3( 0.0 );
+				float h13( vec3 p ) { p = fract( p * 0.1031 ); p += dot( p, p.zyx + 31.32 ); return fract( ( p.x + p.y ) * p.z ); }
+				float vnoise( vec3 p ) { vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
+					return mix( mix( mix( h13( i ), h13( i + vec3( 1, 0, 0 ) ), f.x ), mix( h13( i + vec3( 0, 1, 0 ) ), h13( i + vec3( 1, 1, 0 ) ), f.x ), f.y ),
+						mix( mix( h13( i + vec3( 0, 0, 1 ) ), h13( i + vec3( 1, 0, 1 ) ), f.x ), mix( h13( i + vec3( 0, 1, 1 ) ), h13( i + 1.0 ), f.x ), f.y ), f.z ); }
+				// Three octaves. Each fades to its average (0.5) once it is smaller than a pixel, so distant surfaces do not shimmer.
+				float fbm( vec3 p ) { float px = length( fwidth( p ) ), s = 0.0, a = 0.55;
+					for ( int i = 0; i < 3; i ++ ) { s += a * mix( vnoise( p ), 0.5, smoothstep( 0.4, 1.2, px ) ); p = p * 2.03 + 17.0; px *= 2.03; a *= 0.5; } return s / 0.9625; }` )
+			.replace( '#include <map_fragment>', `#include <map_fragment>\n{ vec3 P = vP, S = vS, col = diffuseColor.rgb;\n${ surfaces[ name ] }\ndiffuseColor.rgb = col; }` )
+			.replace( '#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp( rough, 0.05, 1.0 );' )
+			.replace( '#include <normal_fragment_maps>', /* glsl */`#include <normal_fragment_maps>
+				{ vec3 dx = dFdx( - vViewPosition ), dy = dFdy( - vViewPosition ), r1 = cross( dy, normal ), r2 = cross( normal, dx ); float det = dot( dx, r1 ) * faceDirection;
+				vec3 slope = ( dFdx( h ) * r1 + dFdy( h ) * r2 ) * sign( det ) / max( abs( det ), 1e-9 );
+				slope *= smoothstep( 0.05, 0.35, abs( dot( normal, normalize( vViewPosition ) ) ) ) * min( 1.0, 1.2 / max( length( slope ), 1e-5 ) );   // no sparkle at grazing angles
+				normal = normalize( normal - slope ); }` )
+			.replace( '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += glow;' );
+	};
+	m.customProgramCacheKey = () => 'surface-' + name;
+	return m;
+};
+const plaster = surface( 'plaster', 0xd2b48c ), clay = surface( 'roof', 0xa04a34, { flatShading: true } ), glass = surface( 'window', 0xffffff ), wood = surface( 'planks', 0x8a5c32 );
+const gold = surface( 'gold', 0xffc766, { metalness: 1 } ), grass = surface( 'grass', 0x4c6826 ), bark = surface( 'bark', 0x6b5440 ), leaves = surface( 'leaves', 0x48682a );
+
+const add = ( geo, m, x, y, z ) => { const o = new THREE.Mesh( geo, m ); o.position.set( x, y, z ); scene.add( o ); return o; };
+add( new THREE.PlaneGeometry( 200, 200 ), grass, 0, 0, 0 ).rotation.x = - Math.PI / 2;
+add( new THREE.BoxGeometry( 4, 3, 3 ), plaster, - 2.5, 1.5, - 1 );                         // house
+const roof = add( new THREE.ConeGeometry( 3.4, 2, 4 ), clay, - 2.5, 4, - 1 ); roof.rotation.y = Math.PI / 4;
+add( new THREE.PlaneGeometry( 0.8, 0.8 ), glass, - 3.4, 1.8, 0.51 ); add( new THREE.PlaneGeometry( 0.8, 0.8 ), glass, - 1.6, 1.8, 0.51 );   // windows
+add( new THREE.BoxGeometry( 1.4, 1, 1 ), wood, 2, 0.5, 2 );                             // wooden crate
+const ball = add( new THREE.SphereGeometry( 0.7, 64, 32 ), gold, 3.8, 0.7, 2.6 );               // gold ball
+for ( let i = 0; i < 8; i ++ ) { const x = - 14 + i * 4, z = - 8 - ( i % 3 ) * 6; add( new THREE.CylinderGeometry( 0.3, 0.3, 2 ), bark, x, 1, z ); add( new THREE.SphereGeometry( 1.6 ), leaves, x, 3, z ); }
+
+// Local reflections: the gold ball mirrors its real surroundings. Captured once, because nothing moves.
+const probe = new THREE.CubeCamera( 0.1, 200, new THREE.WebGLCubeRenderTarget( 256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter } ) );
+probe.position.copy( ball.position ); scene.add( probe );
+ball.visible = false; probe.update( renderer, scene ); ball.visible = true; gold.envMap = probe.renderTarget.texture;
+renderer.setAnimationLoop( () => renderer.render( scene, camera ) );
+</script></body></html>

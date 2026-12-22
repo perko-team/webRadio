@@ -83,4 +83,4 @@ scene.traverse( o => { if ( o.isMesh && o !== ground ) bakeGroundAO( o ); } );
 
 **Parameters:** `height` and `strength` of the gradient.
 **Performance:** Free at runtime.
-**Mistakes:** Importing `GTAOPass` after upgrading to r188: the module no longer exists and the build breaks. Vertex-color AO also darkens direct light, so keep it subtle.
+**Mistakes:** Vertex-color AO on a plain box: it has vertices only at its corners, so the gradient covers the full side. Add height segments. Importing `GTAOPass` after upgrading to r188: the module no longer exists and the build breaks. Vertex-color AO also darkens direct light, so keep it subtle.

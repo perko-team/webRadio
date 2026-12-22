@@ -34,11 +34,11 @@ Word that names a wish (realistic, nicer, cinematic) = diagnose first. Word that
 
 ## Materials and texture
 
-### "less plastic" / "פחות פלסטיק", "פחות מלאכותי"
+### "less plastic", "less artificial", "fake materials" / "פחות פלסטיק", "פחות מלאכותי"
 - Means: the highlight looks the same everywhere and the color is too pure.
 - Causes: constant mid roughness (0.2 to 0.5); no environment map; saturated albedo; metalness between 0 and 1; no micro relief.
 - Terms: roughness map, micro-surface, energy conservation, specular breakup, normal map.
-- Methods: roughness-metalness (Roughness variation), pbr-materials (base values), environment-maps, surface-relief.
+- Methods: roughness-metalness (Roughness variation), pbr-materials (base values), environment-maps, surface-relief. No texture files: shaders-procedural (Procedural surface on WebGL, Node material with noise).
 
 ### "textures more detailed" / "טקסטורות יותר מפורטות", "יותר פרטים"
 - Causes in order: low texel density or blur (repeat, anisotropy, mipmaps); only a color map; no detail layer near the camera; visible tiling. More resolution is rarely the first fix.

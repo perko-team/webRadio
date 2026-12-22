@@ -23,7 +23,7 @@ Always read the project's installed version before writing code: `npm ls three`,
 - r186: `LightProbeGrid` for WebGL became `LightProbeGridWebGL`; `SunLight` added; `SimplifyModifier` is async
 - r185: `directionToColor` became `packNormalToRGB`; `colorToDirection` became `unpackRGBToNormal`; `TiledLighting` became `ClusteredLighting`
 - r183: `PostProcessing` became `RenderPipeline`; `Clock` became `Timer`; `GodRaysShader` removed
-- r182: `PCFSoftShadowMap` deprecated: use `PCFShadowMap`
+- r182: `PCFSoftShadowMap` deprecated. In r188 it only logs a warning and falls back: use `PCFShadowMap`
 - r180: `RGBELoader` became `HDRLoader`; new `DepthOfFieldNode` signature
 - r179: `TRAAPassNode` became `TRAANode`
 

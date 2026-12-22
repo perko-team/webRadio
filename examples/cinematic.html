@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Example</title>
+<style>body{margin:0;overflow:hidden}</style>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/webgpu":"/three/build/three.webgpu.js","three/tsl":"/three/build/three.tsl.js","three/addons/":"/three/examples/jsm/"}}</script>
+</head><body><script type="module">
+import * as THREE from 'three';
+import { Sky } from 'three/addons/objects/Sky.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+const renderer = new THREE.WebGLRenderer();
+renderer.setSize( innerWidth, innerHeight ); document.body.appendChild( renderer.domElement );
+renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 0.55;   // overall brightness: change this first
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+const scene = new THREE.Scene(); scene.fog = new THREE.FogExp2( 0xd8b8a4, 0.017 );   // warm haze, close to the sky at the horizon
+const camera = new THREE.PerspectiveCamera( 75, innerWidth / innerHeight, 0.1, 500 ); camera.position.set( 0, 4, 11 ); camera.lookAt( 0, 1.5, 0 );
+// --- Golden hour. One direction drives the sky, the fill and the key light. ---
+const SUN_ELEVATION = 10, SUN_AZIMUTH = 108;   // degrees. Azimuth: 0 = behind the camera, 90 = right, 180 = straight ahead
+const sunDir = new THREE.Vector3().setFromSphericalCoords( 1, THREE.MathUtils.degToRad( 90 - SUN_ELEVATION ), THREE.MathUtils.degToRad( SUN_AZIMUTH ) );
+const sky = new Sky(); sky.scale.setScalar( 400 );
+const skyU = sky.material.uniforms; skyU.rayleigh.value = 2; skyU.mieCoefficient.value = 0.003; skyU.showSunDisc.value = 0; skyU.sunPosition.value.copy( sunDir );
+// Fill: the sky itself, baked once into the environment (replaces AmbientLight)
+const envScene = new THREE.Scene(); envScene.add( sky );
+const pmrem = new THREE.PMREMGenerator( renderer );
+scene.environment = pmrem.fromScene( envScene ).texture; scene.environmentIntensity = 0.55; pmrem.dispose();
+scene.add( sky );
+// Key: low warm sun from the right, slightly behind the house
+const sun = new THREE.DirectionalLight( 0xff9a4d, 13 ); sun.position.copy( sunDir ).multiplyScalar( 50 ); scene.add( sun );
+sun.castShadow = true; sun.shadow.mapSize.set( 2048, 2048 ); sun.shadow.normalBias = 0.12; sun.shadow.radius = 4;
+Object.assign( sun.shadow.camera, { left: - 24, right: 24, top: 14, bottom: - 14, near: 1, far: 100 } ); sun.shadow.camera.updateProjectionMatrix();
+const mat = ( color, metalness = 0 ) => new THREE.MeshStandardMaterial( { color, roughness: 0.3, metalness } );
+const add = ( geo, m, x, y, z ) => { const o = new THREE.Mesh( geo, m ); o.position.set( x, y, z ); o.castShadow = o.receiveShadow = true; scene.add( o ); return o; };
+const ground = add( new THREE.PlaneGeometry( 200, 200 ), mat( 0x5a9a38 ), 0, 0, 0 ); ground.rotation.x = - Math.PI / 2;
+ground.castShadow = false; ground.material.roughness = 0.95;   // matte natural grass: pure green has almost no red, so it cannot show warm light
+add( new THREE.BoxGeometry( 4, 3, 3 ), mat( 0xffcc88 ), - 2.5, 1.5, - 1 );                         // house
+const roof = add( new THREE.ConeGeometry( 3.4, 2, 4 ), mat( 0xcc2222 ), - 2.5, 4, - 1 ); roof.rotation.y = Math.PI / 4;
+// Practicals: the windows are real light sources, with one light spilling onto the grass
+for ( const [ x, power ] of [ [ - 3.4, 11 ], [ - 1.6, 7 ] ] ) {
+	const w = add( new THREE.PlaneGeometry( 0.8, 0.8 ), new THREE.MeshStandardMaterial( { color: 0x10131a, roughness: 0.3, emissive: 0xffa040, emissiveIntensity: power } ), x, 1.8, 0.51 ); w.castShadow = false;
+}
+const spill = new THREE.SpotLight( 0xffa04d, 60, 9, 1.1, 1 ); spill.position.set( - 2.5, 1.8, 0.6 ); spill.target.position.set( - 2.5, 0, 3.4 ); scene.add( spill, spill.target );   // aimed outwards, so the wall itself gets no hotspot
+add( new THREE.BoxGeometry( 1.4, 1, 1 ), mat( 0x8b4513 ), 2, 0.5, 2 );                             // wooden crate
+add( new THREE.SphereGeometry( 0.7, 32, 16 ), mat( 0xffd700, 0.5 ), 3.8, 0.7, 2.6 );               // gold ball
+for ( let i = 0; i < 8; i ++ ) { const x = - 14 + i * 4, z = - 8 - ( i % 3 ) * 6; add( new THREE.CylinderGeometry( 0.3, 0.3, 2 ), mat( 0x663300 ), x, 1, z ); add( new THREE.SphereGeometry( 1.6 ), mat( 0x00aa00 ), x, 3, z ); }
+// --- Finish: slight bloom on true sources only (threshold 4: the Sky itself is brighter than 1), then tone mapping, then a light grade ---
+const size = renderer.getDrawingBufferSize( new THREE.Vector2() );
+const composer = new EffectComposer( renderer, new THREE.WebGLRenderTarget( size.x, size.y, { type: THREE.HalfFloatType, samples: 4 } ) );
+composer.addPass( new RenderPass( scene, camera ) );
+composer.addPass( new UnrealBloomPass( size, 0.15, 0.4, 4 ) );
+composer.addPass( new OutputPass() );
+composer.addPass( new ShaderPass( {
+	uniforms: { tDiffuse: { value: null }, shadows: { value: new THREE.Vector3( 0.94, 1.0, 1.10 ) }, highlights: { value: new THREE.Vector3( 1.06, 1.01, 0.93 ) }, saturation: { value: 0.9 }, contrast: { value: 0.4 }, vignette: { value: 0.35 } },
+	vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
+	fragmentShader: /* glsl */`
+		uniform sampler2D tDiffuse; uniform vec3 shadows, highlights; uniform float saturation, contrast, vignette; varying vec2 vUv;
+		void main() {
+			vec3 c = clamp( texture2D( tDiffuse, vUv ).rgb, 0.0, 1.0 );
+			float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
+			c = mix( vec3( l ), c, saturation ) * mix( shadows, highlights, smoothstep( 0.1, 0.9, l ) );
+			c = mix( c, c * c * ( 3.0 - 2.0 * c ), contrast );
+			c *= 1.0 - vignette * smoothstep( 0.35, 0.85, distance( vUv, vec2( 0.5 ) ) );
+			gl_FragColor = vec4( c, 1.0 );
+		}`
+} ) );
+renderer.setAnimationLoop( () => composer.render() );
+</script></body></html>

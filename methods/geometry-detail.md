@@ -63,7 +63,7 @@ scene.add( plants );
 
 **Parameters:** `r` is minimum spacing. The exponent 3 on scale produces many small and few large.
 **Performance:** Instancing gives one draw call. Split large fields into chunks, so culling works.
-**Mistakes:** Pure random placement, which makes clumps and holes that look wrong. Equal sizes. Plants that float on slopes.
+**Mistakes:** Cones as grass: use thin blades (animation-vfx.md, Wind in vegetation), dense near the camera and thinning out. Pure random placement, which makes clumps and holes that look wrong. Equal sizes. Plants that float on slopes.
 
 ## Decals
 
@@ -101,7 +101,8 @@ scene.add( decal );
 1. Use `alphaTest` and not `transparent`, so sorting and shadows stay right.
 2. Add `alphaToCoverage` when MSAA is on, for soft edges.
 3. Bend the cards a little and cross two or three of them.
-4. Point normals outward or up, so the plant is lit as one volume.
+4. Point normals away from the crown center, or up, so the plant is lit as one volume. `DoubleSide` flips normals on back faces and undoes this, so restore them:
+   `material.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace( '#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize( vNormal );' ); };`
 
 ```js run=webgl
 const cv = document.createElement( 'canvas' ); cv.width = 128; cv.height = 512; const g = cv.getContext( '2d' );
@@ -118,7 +119,7 @@ mesh.visible = false; renderer.shadowMap.enabled = true; sun.castShadow = true;
 
 **Parameters:** `alphaTest` 0.3 to 0.5. Lower keeps thin leaves in the distance.
 **Performance:** Overdraw is the cost: trim cards close to the leaf shape.
-**Mistakes:** `transparent: true` for foliage, which causes sorting errors. Leaves that disappear far away: preserve alpha coverage in mipmaps or lower `alphaTest`.
+**Mistakes:** White sheen on leaves: on `MeshPhysicalMaterial` lower `specularIntensity` to about 0.25. `transparent: true` for foliage, which causes sorting errors. Leaves that disappear far away: preserve alpha coverage in mipmaps or lower `alphaTest`.
 
 ## Branching trees
 
@@ -152,7 +153,7 @@ scene.add( wood, crown ); mesh.visible = false;
 
 **Parameters:** Levels, children per level, angle, thickness ratio.
 **Performance:** Two draw calls per tree. For forests build 3 to 5 variants, instance them, and use billboards or `Impostor` (r188, WebGPU) far away.
-**Mistakes:** Straight, symmetric branches. One tree cloned with the same rotation.
+**Mistakes:** Umbrella-shaped crowns: put leaves on inner levels too and let some branches grow down and out. Straight, symmetric branches. One tree cloned with the same rotation.
 
 ## Massing and silhouette
 

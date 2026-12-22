@@ -1,6 +1,6 @@
 # Shaders and procedural materials
 
-Contents: Extending a PBR material · Node material with noise · Texture splatting · Snow accumulation · Interior mapping · Lit facade · Procedural wood
+Contents: Extending a PBR material · Procedural surface on WebGL · Node material with noise · Texture splatting · Snow accumulation · Interior mapping · Lit facade · Procedural wood
 
 Choose by renderer: `WebGLRenderer` = `onBeforeCompile`, or node materials through `WebGLNodesHandler` (r184+, with limits: no VSM, MRT or transmission). `WebGPURenderer` = node materials only.
 
@@ -38,6 +38,54 @@ mesh.material = material;
 **Parameters:** Your own uniforms.
 **Performance:** Wetness needs an environment map to show reflections. Avoid many noise octaves on full-screen surfaces.
 **Mistakes:** `replace` on a chunk that does not exist fails silently: check the chunk names in `ShaderLib/meshphysical.glsl.js`. Vertex displacement without a matching `customDepthMaterial` gives wrong shadows. With instancing, `transformed` is before `instanceMatrix`.
+
+## Procedural surface on WebGL
+
+**Does:** Gives plaster, soil, bark or stone color, roughness and relief from one noise height, without UVs or image files.
+**Use when:** A `WebGLRenderer` scene has plain colored materials and no textures.
+**Fixes:** Every object with the same smooth finish.
+**Needs:** `onBeforeCompile`, value noise, screen derivatives for relief.
+**Steps:**
+1. Sample noise in object space, so it sticks to moving objects.
+2. Fade each octave when it gets smaller than a pixel. Procedural noise has no mipmaps, so otherwise it shimmers.
+3. Drive color, roughness and relief from the same height.
+4. Clamp relief at grazing angles, or it sparkles.
+5. Give each material its own scale and values: wood, plaster and grass must not share one recipe.
+
+```js run=webgl
+function proceduralSurface( { color, dark, scale = 3, rough = [ 0.65, 0.95 ], relief = 0.03 } ) {
+	const m = new THREE.MeshStandardMaterial( { color } );
+	const uniforms = { uDark: { value: new THREE.Color( dark ) }, uScale: { value: scale }, uRough: { value: new THREE.Vector2( ...rough ) }, uRelief: { value: relief } };
+	m.onBeforeCompile = ( shader ) => {
+		Object.assign( shader.uniforms, uniforms );
+		shader.vertexShader = shader.vertexShader.replace( '#include <common>', '#include <common>\nvarying vec3 vObj;' ).replace( '#include <begin_vertex>', '#include <begin_vertex>\nvObj = position;' );
+		shader.fragmentShader = shader.fragmentShader
+			.replace( '#include <common>', /* glsl */`#include <common>
+				varying vec3 vObj; uniform vec3 uDark; uniform float uScale, uRelief; uniform vec2 uRough; float surfH;
+				float h13( vec3 p ) { p = fract( p * 0.1031 ); p += dot( p, p.zyx + 31.32 ); return fract( ( p.x + p.y ) * p.z ); }
+				float vnoise( vec3 p ) { vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
+					return mix( mix( mix( h13( i ), h13( i + vec3( 1, 0, 0 ) ), f.x ), mix( h13( i + vec3( 0, 1, 0 ) ), h13( i + vec3( 1, 1, 0 ) ), f.x ), f.y ),
+						mix( mix( h13( i + vec3( 0, 0, 1 ) ), h13( i + vec3( 1, 0, 1 ) ), f.x ), mix( h13( i + vec3( 0, 1, 1 ) ), h13( i + 1.0 ), f.x ), f.y ), f.z ); }
+				float fbm( vec3 p ) { float px = length( fwidth( p ) ), s = 0.0, a = 0.5;
+					for ( int i = 0; i < 4; i ++ ) { s += a * mix( vnoise( p ), 0.5, smoothstep( 0.4, 1.2, px ) ); p = p * 2.03 + 17.0; px *= 2.03; a *= 0.5; } return s / 0.9375; }` )
+			.replace( '#include <map_fragment>', '#include <map_fragment>\nsurfH = fbm( vObj * uScale ); diffuseColor.rgb = mix( uDark, diffuseColor.rgb, smoothstep( 0.3, 0.65, surfH ) );' )
+			.replace( '#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( uRough.y, uRough.x, smoothstep( 0.3, 0.7, surfH ) );' )
+			.replace( '#include <normal_fragment_maps>', /* glsl */`#include <normal_fragment_maps>
+				{ vec3 dx = dFdx( - vViewPosition ), dy = dFdy( - vViewPosition ), r1 = cross( dy, normal ), r2 = cross( normal, dx ); float det = dot( dx, r1 ) * faceDirection;
+				vec3 slope = uRelief * ( dFdx( surfH ) * r1 + dFdy( surfH ) * r2 ) * sign( det ) / max( abs( det ), 1e-9 );
+				slope *= smoothstep( 0.05, 0.35, abs( dot( normal, normalize( vViewPosition ) ) ) ) * min( 1.0, 1.2 / max( length( slope ), 1e-5 ) );
+				normal = normalize( normal - slope ); }` );
+	};
+	m.customProgramCacheKey = () => 'procedural-surface';
+	return m;
+}
+mesh.material = proceduralSurface( { color: 0xcdb692, dark: 0x8f7a5c, scale: 3, relief: 0.12 } );          // plaster
+ground.material = proceduralSurface( { color: 0x5f7038, dark: 0x5b4a35, scale: 0.8, relief: 0.25 } );        // grass and bare soil
+```
+
+**Parameters:** `scale` is noise cells per unit, `relief` is height in world units, `rough` is the range from high to low places.
+**Performance:** Four octaves of 3D noise per pixel. Lower the count for ground that fills a phone screen.
+**Mistakes:** Object space ignores scale: a stretched object gets stretched noise. The same recipe on everything, which gives everything the same look again.
 
 ## Node material with noise
 

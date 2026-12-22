@@ -59,6 +59,7 @@ mesh.material = new THREE.MeshStandardMaterial( { color: 0xc4c6c6, metalness: 1,
 
 **Parameters:** Second argument of `fromScene` blurs the result. Panel power sets contrast.
 **Performance:** One-time cost at load.
+**Outdoor variant:** replace the panels with a large sphere, blue-white above and ground color below the horizon, plus one small bright disc for the sun. It lights the scene without changing `scene.background`.
 **Mistakes:** Even brightness on all sides, which gives reflections with no shape. Dispose the generator after use in long-lived apps.
 
 ## Environment from the scene sky
@@ -80,6 +81,8 @@ const dir = new THREE.Vector3().setFromSphericalCoords( 1, THREE.MathUtils.degTo
 u.sunPosition.value.copy( dir ); sun.position.copy( dir ).multiplyScalar( 20 );
 sun.color.set( 0xffb070 ); sun.intensity = 4;
 const envScene = new THREE.Scene(); envScene.add( sky );
+const bounce = new THREE.Mesh( new THREE.CircleGeometry( 60, 48 ), new THREE.MeshBasicMaterial( { color: 0x6b5a48 } ) );
+bounce.rotation.x = - Math.PI / 2; bounce.position.y = - 1; envScene.add( bounce );   // sunlit ground: undersides get its color
 const target = new THREE.PMREMGenerator( renderer ).fromScene( envScene );
 scene.environment = target.texture; scene.environmentIntensity = 0.6;
 scene.add( sky );                                  // moves the sky back into the visible scene
@@ -87,7 +90,7 @@ scene.traverse( o => { if ( o.isAmbientLight ) o.intensity = 0; } );
 renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 0.7;
 ```
 
-**Parameters:** Sun elevation 2 to 10° golden hour, 45°+ midday. `rayleigh` deepens blue and orange, `mieCoefficient` adds haze around the sun.
+**Parameters:** Sun elevation 2 to 10° golden hour, 45°+ midday. `rayleigh` deepens blue and orange, `mieCoefficient` adds haze around the sun. Starting point for a clear day: sun 30 to 45° high, intensity 7, `environmentIntensity` 0.3, AgX exposure 0.8. A weak sun with a strong environment looks overcast.
 **Performance:** Do not rebuild every frame. Every few seconds, or per 1° of sun movement, is enough.
 **Mistakes:** Mismatch between sky sun and light direction. Default output with no tone mapping, where the sky burns out. The look of `Sky` changed in r183.
 

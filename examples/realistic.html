@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Example</title>
+<style>body{margin:0;overflow:hidden}</style>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/webgpu":"/three/build/three.webgpu.js","three/tsl":"/three/build/three.tsl.js","three/addons/":"/three/examples/jsm/"}}</script>
+</head><body><script type="module">
+import * as THREE from 'three';
+import { Sky } from 'three/addons/objects/Sky.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+const renderer = new THREE.WebGLRenderer( { antialias: true } );
+renderer.setPixelRatio( Math.min( devicePixelRatio, 2 ) );
+renderer.setSize( innerWidth, innerHeight ); document.body.appendChild( renderer.domElement );
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.toneMappingExposure = 0.8;                       // overall brightness: adjust this first
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera( 75, innerWidth / innerHeight, 0.1, 500 ); camera.position.set( 0, 4, 11 ); camera.lookAt( 0, 1.5, 0 );
+const rnd = THREE.MathUtils.seededRandom; rnd( 7 );
+const HOUSE = { x: - 2.5, z: - 1 }, CRATE = { x: 2, z: 2 }, BALL = { x: 3.8, z: 2.6, r: 0.7 };
+
+// ---------- Light: one sun, shared by the sky, the shadows and the environment ----------
+const sunDir = new THREE.Vector3().setFromSphericalCoords( 1, THREE.MathUtils.degToRad( 90 - 30 ), THREE.MathUtils.degToRad( 62 ) );   // 30° high, 62° to the right
+const sun = new THREE.DirectionalLight( 0xffdcae, 7 );
+sun.position.copy( sunDir ).multiplyScalar( 45 ).add( new THREE.Vector3( 0, 0, - 6 ) ); sun.target.position.set( 0, 0, - 6 ); scene.add( sun, sun.target );
+sun.castShadow = true; sun.shadow.mapSize.set( 4096, 4096 );
+Object.assign( sun.shadow.camera, { left: - 21, right: 21, top: 15, bottom: - 15, near: 5, far: 90 } );
+sun.shadow.normalBias = 0.03; sun.shadow.bias = - 0.0002; sun.shadow.radius = 3;
+
+const sky = new Sky(); sky.scale.setScalar( 900 );
+const u = sky.material.uniforms;
+u.rayleigh.value = 1.3; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.8; u.showSunDisc.value = 0;
+u.cloudCoverage.value = 0.36; u.cloudDensity.value = 0.4; u.cloudElevation.value = 0.5;
+u.sunPosition.value.copy( sunDir );
+const envScene = new THREE.Scene();                       // sky above, sunlit grass below, so undersides get green bounce light
+const bounce = new THREE.Mesh( new THREE.CircleGeometry( 190, 48 ), new THREE.MeshBasicMaterial( { color: new THREE.Color( 0.10, 0.12, 0.045 ) } ) );
+bounce.rotation.x = - Math.PI / 2; bounce.position.y = - 3; envScene.add( sky, bounce );
+const pmrem = new THREE.PMREMGenerator( renderer );
+scene.environment = pmrem.fromScene( envScene, 0, 0.1, 500 ).texture; pmrem.dispose();
+scene.environmentIntensity = 0.32;                        // strength of the soft fill in the shadows
+scene.add( sky );
+scene.fog = new THREE.FogExp2( 0xd3dde6, 0.0065 );        // aerial perspective, color of the horizon
+
+// ---------- Procedural textures ----------
+const canvas = ( w, h, draw ) => { const c = document.createElement( 'canvas' ); c.width = w; c.height = h; draw( c.getContext( '2d' ), w, h ); return c; };
+const tex = ( c, rx = 1, ry = 1, srgb = true ) => { const t = new THREE.CanvasTexture( c ); if ( srgb ) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set( rx, ry ); t.anisotropy = 8; return t; };
+// Soft spots that wrap around the borders, so the texture tiles without seams
+const spots = ( g, s, n, rMin, rMax, style ) => { for ( let i = 0; i < n; i ++ ) { const x = rnd() * s, y = rnd() * s, r = rMin + rnd() * ( rMax - rMin ); const col = style();
+	for ( const dx of [ - s, 0, s ] ) for ( const dy of [ - s, 0, s ] ) { if ( x + dx < - r || x + dx > s + r || y + dy < - r || y + dy > s + r ) continue;
+		const gr = g.createRadialGradient( x + dx, y + dy, 0, x + dx, y + dy, r ); gr.addColorStop( 0, `rgba(${ col })` ); gr.addColorStop( 1, `rgba(${ col.replace( /[^,]+$/, '0' ) })` ); g.fillStyle = gr; g.fillRect( x + dx - r, y + dy - r, 2 * r, 2 * r ); } } };
+
+const grassC = canvas( 1024, 1024, ( g, s ) => {
+	g.fillStyle = '#56622f'; g.fillRect( 0, 0, s, s );
+	spots( g, s, 130, 40, 150, () => rnd() > 0.5 ? '110,108,58,0.22' : '48,66,26,0.25' );
+	for ( let i = 0; i < 30000; i ++ ) { const x = rnd() * s, y = rnd() * s, a = rnd() * 6.28, l = 4 + rnd() * 9; g.strokeStyle = `hsla(${ 68 + rnd() * 26 } ${ 28 + rnd() * 18 }% ${ 17 + rnd() * 24 }% / .6)`; g.lineWidth = 1 + rnd(); g.beginPath(); g.moveTo( x, y ); g.lineTo( x + Math.cos( a ) * l, y + Math.sin( a ) * l ); g.stroke(); }
+} );
+const plasterC = canvas( 512, 512, ( g, s ) => { g.fillStyle = '#cdb692'; g.fillRect( 0, 0, s, s );
+	spots( g, s, 60, 30, 120, () => rnd() > 0.5 ? '226,208,176,0.22' : '160,136,102,0.20' );
+	spots( g, s, 5000, 1.5, 4, () => rnd() > 0.5 ? '232,216,188,0.35' : '148,126,96,0.35' ); } );
+const TW = 32, TH = 64;                                   // one roof tile in pixels
+const tileDraw = relief => ( g, s ) => { g.fillStyle = '#222'; g.fillRect( 0, 0, s, s );
+	for ( let r = 0; r < s / TH; r ++ ) for ( let c = - 1; c <= s / TW; c ++ ) { const x = c * TW + ( r % 2 ) * TW / 2, y = r * TH, k = ( ( c + s / TW ) % ( s / TW ) ) * 7.3 + r * 13.7, v = Math.abs( Math.sin( k * 12.9898 ) * 43758.5453 ) % 1;
+		const h = 11 + v * 7, l = 27 + ( v * 7.7 % 1 ) * 13, gr = g.createLinearGradient( x, 0, x + TW, 0 );
+		if ( relief ) { gr.addColorStop( 0, '#444' ); gr.addColorStop( 0.5, '#fff' ); gr.addColorStop( 1, '#444' ); } else { gr.addColorStop( 0, `hsl(${ h } 40% ${ l * 0.7 }%)` ); gr.addColorStop( 0.5, `hsl(${ h } 42% ${ l }%)` ); gr.addColorStop( 1, `hsl(${ h } 40% ${ l * 0.7 }%)` ); }
+		g.fillStyle = gr; g.fillRect( x + 1, y, TW - 2, TH - 3 );
+		const sh = g.createLinearGradient( 0, y, 0, y + TH ); sh.addColorStop( 0, 'rgba(0,0,0,.6)' ); sh.addColorStop( relief ? 1 : 0.3, 'rgba(0,0,0,0)' ); g.fillStyle = sh; g.fillRect( x, y, TW, TH ); } };
+const PL = 4;                                             // planks on each side of the crate
+const plankC = canvas( 512, 512, ( g, s ) => { const h = s / PL;
+	for ( let i = 0; i < PL; i ++ ) { const y = i * h; g.fillStyle = `hsl(${ 27 + rnd() * 6 } ${ 28 + rnd() * 8 }% ${ 34 + rnd() * 12 }%)`; g.fillRect( 0, y, s, h );
+		for ( let k = 0; k < 60; k ++ ) { const gy = y + rnd() * h; g.strokeStyle = `rgba(45,26,12,${ 0.06 + rnd() * 0.22 })`; g.lineWidth = 0.5 + rnd() * 1.4; g.beginPath(); g.moveTo( 0, gy ); g.bezierCurveTo( s * 0.3, gy + 6 * rnd(), s * 0.7, gy - 6 * rnd(), s, gy ); g.stroke(); }
+		if ( rnd() > 0.35 ) { g.fillStyle = 'rgba(48,26,12,.75)'; g.beginPath(); g.ellipse( rnd() * s, y + h * ( 0.3 + rnd() * 0.4 ), 9, 5, 0, 0, 7 ); g.fill(); }
+		g.fillStyle = 'rgba(12,7,3,.9)'; g.fillRect( 0, y, s, 5 ); } } );
+
+// ---------- Helpers ----------
+const std = ( color, roughness, extra ) => new THREE.MeshStandardMaterial( { color, roughness, metalness: 0, ...extra } );
+const add = ( geo, m, x, y, z, parent = scene ) => { const o = new THREE.Mesh( geo, m ); o.position.set( x, y, z ); o.castShadow = o.receiveShadow = true; parent.add( o ); return o; };
+// Contact shadow: blurred dark footprint, where sky light cannot reach
+const contact = ( x, z, w, d, blur, opacity, round = false ) => {
+	const W = w + blur * 2, D = d + blur * 2, k = 256 / Math.max( W, D );
+	const c = canvas( Math.ceil( W * k ), Math.ceil( D * k ), g => { g.filter = `blur(${ blur * k * 0.4 }px)`; g.fillStyle = '#000'; g.beginPath(); if ( round ) g.ellipse( W * k / 2, D * k / 2, w * k / 2, d * k / 2, 0, 0, 7 ); else g.rect( blur * k, blur * k, w * k, d * k ); g.fill(); } );
+	const m = add( new THREE.PlaneGeometry( W, D ), new THREE.MeshBasicMaterial( { map: tex( c ), transparent: true, opacity, depthWrite: false } ), x, 0.012, z );
+	m.rotation.x = - Math.PI / 2; m.castShadow = m.receiveShadow = false; m.renderOrder = 1;
+};
+
+// ---------- Ground ----------
+const groundMat = std( 0xffffff, 1, { map: tex( grassC, 160, 160 ), bumpMap: tex( grassC, 160, 160, false ), bumpScale: 1.5 } );
+groundMat.onBeforeCompile = shader => { shader.fragmentShader = shader.fragmentShader.replace( '#include <map_fragment>', `#include <map_fragment>
+	float macroA = texture2D( map, vMapUv * 0.137 ).g, macroB = texture2D( map, vMapUv.yx * 0.031 ).g;   // large patches hide the tiling
+	diffuseColor.rgb *= vec3( 1.0, 1.06, 0.95 ) * mix( 0.7, 2.2, smoothstep( 0.02, 0.24, macroA * 0.5 + macroB * 0.5 ) );` ); };
+const ground = add( new THREE.PlaneGeometry( 800, 800, 200, 200 ), groundMat, 0, 0, 0 ); ground.rotation.x = - Math.PI / 2; ground.castShadow = false;
+{	// flat around the house, low hills from 50 m outwards, so the horizon is not a ruler line
+	const p = ground.geometry.attributes.position;
+	for ( let i = 0; i < p.count; i ++ ) { const x = p.getX( i ), y = p.getY( i ), d = Math.hypot( x, y ), hill = 0.5 + 0.28 * Math.sin( x * 0.021 + 1.3 ) + 0.22 * Math.sin( x * 0.047 + y * 0.013 ); p.setZ( i, THREE.MathUtils.smoothstep( d, 50, 260 ) * hill * 26 ); }
+	ground.geometry.computeVertexNormals();
+}
+
+// Grass blades in front, thinning out with distance
+{
+	const pos = [], nor = [], idx = [];
+	for ( let b = 0; b < 6; b ++ ) { const a = b * 2.4, ox = Math.cos( a ) * 0.05 * ( b / 5 ), oz = Math.sin( a ) * 0.05 * ( b / 5 ), h = 0.6 + ( b * 0.37 % 0.4 ), lx = Math.cos( a ) * 0.05, lz = Math.sin( a ) * 0.05, wx = - Math.sin( a ) * 0.006, wz = Math.cos( a ) * 0.006, i = pos.length / 3;
+		pos.push( ox - wx, 0, oz - wz, ox + wx, 0, oz + wz, ox + lx * 0.35 - wx * 0.7, h * 0.09, oz + lz * 0.35 - wz * 0.7, ox + lx * 0.35 + wx * 0.7, h * 0.09, oz + lz * 0.35 + wz * 0.7, ox + lx, h * 0.15, oz + lz );
+		for ( let k = 0; k < 5; k ++ ) nor.push( 0, 1, 0 ); idx.push( i, i + 1, i + 2, i + 1, i + 3, i + 2, i + 2, i + 3, i + 4 ); }
+	const geo = new THREE.BufferGeometry().setAttribute( 'position', new THREE.Float32BufferAttribute( pos, 3 ) ).setAttribute( 'normal', new THREE.Float32BufferAttribute( nor, 3 ) ); geo.setIndex( idx );
+	const N = 34000, m = new THREE.InstancedMesh( geo, volumeNormals( new THREE.MeshPhysicalMaterial( { roughness: 0.8, side: THREE.DoubleSide } ) ), N ), o = new THREE.Object3D(), c = new THREE.Color();
+	let n = 0;
+	while ( n < N ) {
+		const z = 9.2 - 30 * Math.pow( rnd(), 2 ), half = ( 11 - z ) * 1.45 + 2, x = ( rnd() * 2 - 1 ) * half;
+		if ( Math.abs( x - HOUSE.x ) < 2.08 && Math.abs( z - HOUSE.z ) < 1.58 || Math.abs( x - CRATE.x ) < 0.78 && Math.abs( z - CRATE.z ) < 0.6 || Math.hypot( x - BALL.x, z - BALL.z ) < 0.22 ) continue;
+		const patch = 0.5 + 0.5 * Math.sin( x * 0.9 + Math.sin( z * 0.7 ) * 2 ) * Math.cos( z * 0.8 + x * 0.3 ); if ( rnd() > 0.35 + patch * 0.65 ) continue;
+		o.position.set( x, 0, z ); o.rotation.set( 0, rnd() * 6.28, 0 ); o.scale.setScalar( 0.55 + rnd() * rnd() * 0.9 ); o.updateMatrix(); m.setMatrixAt( n, o.matrix );
+		m.setColorAt( n, c.setHSL( 0.185 + rnd() * 0.06, 0.42 + rnd() * 0.14, 0.13 + rnd() * 0.1 ) ); n ++;
+	}
+	m.receiveShadow = true; m.frustumCulled = false; scene.add( m );
+}
+// Uses the authored normals on both sides of a leaf, so a plant is lit as one soft volume
+function volumeNormals( material ) {
+	material.specularIntensity = 0.25;                      // thin rough leaves: less white sheen
+	material.onBeforeCompile = shader => { shader.fragmentShader = shader.fragmentShader.replace( '#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n\tnormal = normalize( vNormal );' ); };
+	material.customProgramCacheKey = () => 'volume-normals'; return material;
+}
+
+// ---------- House ----------
+{
+	const house = new THREE.Group(); house.position.set( HOUSE.x, 0, HOUSE.z ); scene.add( house );
+	const plaster = std( 0xffffff, 0.92, { map: tex( plasterC, 1, 1 ), bumpMap: tex( plasterC, 1, 1, false ), bumpScale: 1.2 } );
+	add( new RoundedBoxGeometry( 4, 3, 3, 3, 0.035 ), plaster, 0, 1.5, 0, house );
+	add( new RoundedBoxGeometry( 4.1, 0.32, 3.1, 2, 0.025 ), std( 0x77705f, 0.95, { bumpMap: plaster.bumpMap, bumpScale: 3 } ), 0, 0.14, 0, house );   // stone plinth
+	const trim = std( 0xb9b1a0, 0.6 ), wood = std( 0x4b3626, 0.75 );
+
+	const hx = 2.42, hz = 1.92, h = 1.95, y0 = 3.06, apex = [ 0, h, 0 ], C = [ [ - hx, 0, hz ], [ hx, 0, hz ], [ hx, 0, - hz ], [ - hx, 0, - hz ] ], p = [], uv = [];
+	for ( let i = 0; i < 4; i ++ ) { const a = C[ i ], b = C[ ( i + 1 ) % 4 ], w = Math.hypot( b[ 0 ] - a[ 0 ], b[ 2 ] - a[ 2 ] ), slope = Math.hypot( i % 2 ? hx : hz, h ); p.push( ...a, ...b, ...apex ); uv.push( 0, 0, w / 3.2, 0, w / 6.4, slope / 3.2 ); }
+	const roofG = new THREE.BufferGeometry().setAttribute( 'position', new THREE.Float32BufferAttribute( p, 3 ) ).setAttribute( 'uv', new THREE.Float32BufferAttribute( uv, 2 ) ); roofG.computeVertexNormals();
+	add( roofG, std( 0xffffff, 0.8, { map: tex( canvas( 512, 512, tileDraw( false ) ) ), bumpMap: tex( canvas( 512, 512, tileDraw( true ) ), 1, 1, false ), bumpScale: 5 } ), 0, y0, 0, house );
+	add( new RoundedBoxGeometry( hx * 2, 0.12, hz * 2, 2, 0.02 ), wood, 0, y0 - 0.055, 0, house );                                                    // eaves board
+	const ridge = std( 0x7c4230, 0.85 );
+	for ( const c of C ) { const a = new THREE.Vector3( ...c ), d = new THREE.Vector3( ...apex ).sub( a ), r = add( new THREE.CylinderGeometry( 0.055, 0.055, d.length(), 8 ), ridge, 0, 0, 0, house ); r.position.copy( a ).addScaledVector( d, 0.5 ).y += y0; r.quaternion.setFromUnitVectors( new THREE.Vector3( 0, 1, 0 ), d.normalize() ); }
+
+	const glass = std( 0x14191c, 0.06 );
+	for ( const x of [ - 0.9, 0.9 ] ) {                    // same places and size as the yellow squares
+		add( new THREE.PlaneGeometry( 0.8, 0.8 ), glass, x, 1.8, 1.505, house );
+		for ( const s of [ - 1, 1 ] ) { add( new RoundedBoxGeometry( 0.08, 0.96, 0.1, 2, 0.012 ), trim, x + s * 0.44, 1.8, 1.53, house ); add( new RoundedBoxGeometry( 0.8, 0.08, 0.1, 2, 0.012 ), trim, x, 1.8 + s * 0.44, 1.53, house ); }
+		add( new THREE.BoxGeometry( 0.035, 0.8, 0.04 ), trim, x, 1.8, 1.52, house ); add( new THREE.BoxGeometry( 0.8, 0.035, 0.04 ), trim, x, 1.8, 1.52, house );
+		add( new RoundedBoxGeometry( 1.08, 0.06, 0.2, 2, 0.015 ), trim, x, 1.31, 1.57, house );
+	}
+	contact( HOUSE.x, HOUSE.z, 4.1, 3.1, 0.6, 0.6 );
+}
+
+// ---------- Crate ----------
+{
+	const crate = new THREE.Group(); crate.position.set( CRATE.x, 0, CRATE.z ); scene.add( crate );
+	const planks = std( 0xffffff, 0.8, { map: tex( plankC ), bumpMap: tex( plankC, 1, 1, false ), bumpScale: 3 } ), beam = std( 0xe2d2c0, 0.75, { map: tex( plankC, 1, 0.22 ), bumpMap: tex( plankC, 1, 0.22, false ), bumpScale: 1.5 } );
+	beam.map.offset.y = beam.bumpMap.offset.y = 0.015;
+	add( new RoundedBoxGeometry( 1.34, 0.96, 0.94, 2, 0.015 ), planks, 0, 0.5, 0, crate );
+	for ( const s of [ - 1, 1 ] ) for ( const y of [ 0.06, 0.94 ] ) { add( new RoundedBoxGeometry( 1.4, 0.12, 0.06, 2, 0.012 ), beam, 0, y, s * 0.47, crate ); }
+	const post = new RoundedBoxGeometry( 0.76, 0.1, 0.06, 2, 0.012 ).rotateZ( Math.PI / 2 );
+	for ( const sx of [ - 1, 1 ] ) for ( const sz of [ - 1, 1 ] ) add( post, beam, sx * 0.65, 0.5, sz * 0.47, crate );
+	contact( CRATE.x, CRATE.z, 1.4, 1, 0.3, 0.75 );
+}
+
+// ---------- Trees: same eight places, three grown variants ----------
+const bark = std( 0x54463a, 0.95, { bumpMap: tex( plasterC, 1, 1, false ), bumpScale: 4 } );
+const leafMat = volumeNormals( new THREE.MeshPhysicalMaterial( { roughness: 0.65, side: THREE.DoubleSide, vertexColors: true } ) );
+function makeTree( seed ) {
+	rnd( seed ); const segs = [], tips = [];
+	( function grow( pos, dir, len, rad, level ) {
+		const end = pos.clone().addScaledVector( dir, len ); segs.push( [ pos, end, rad ] ); if ( level < 3 ) tips.push( end ); if ( level === 0 ) return;
+		if ( level === 3 ) tips.push( end.clone().addScaledVector( dir, 0.3 ) );
+		const side = new THREE.Vector3( 1, 0, 0.3 ).cross( dir ).normalize();
+		for ( let i = 0; i < 3; i ++ ) { const d = dir.clone().applyAxisAngle( side, 0.35 + rnd() * 0.6 ).applyAxisAngle( dir, i * 2.4 + rnd() ); d.y += 0.22; grow( end, d.normalize(), len * ( 0.58 + rnd() * 0.18 ), rad * 0.62, level - 1 ); }
+	} )( new THREE.Vector3( 0, - 0.1, 0 ), new THREE.Vector3( ( rnd() - 0.5 ) * 0.15, 1, ( rnd() - 0.5 ) * 0.15 ).normalize(), 1.5, 0.17, 4 );
+	const wood = new THREE.InstancedMesh( new THREE.CylinderGeometry( 0.62, 1, 1, 7 ).translate( 0, 0.5, 0 ), bark, segs.length ), o = new THREE.Object3D(), up = new THREE.Vector3( 0, 1, 0 );
+	segs.forEach( ( [ a, b, r ], i ) => { o.position.copy( a ); o.quaternion.setFromUnitVectors( up, b.clone().sub( a ).normalize() ); o.scale.set( r, a.distanceTo( b ), r ); o.updateMatrix(); wood.setMatrixAt( i, o.matrix ); } );
+	const box = new THREE.Box3().setFromPoints( tips ), mid = box.getCenter( new THREE.Vector3() ), R = box.getSize( new THREE.Vector3() ).length() * 0.3;
+	const pos = [], nor = [], col = [], c = new THREE.Color(), q = new THREE.Vector3(), n = new THREE.Vector3(), e = new THREE.Euler(), per = Math.round( 15000 / tips.length );
+	for ( const t of tips ) { const hue = 0.215 + rnd() * 0.045, light = 0.17 + rnd() * 0.07;
+		for ( let i = 0; i < per; i ++ ) {
+			q.set( rnd() - 0.5, rnd() - 0.5, rnd() - 0.5 ).normalize().multiplyScalar( 0.55 * Math.cbrt( rnd() ) ).add( t ); n.copy( q ).sub( mid ); const depth = Math.min( 1, n.length() / R ); n.normalize(); n.y += 0.3;
+			c.setHSL( hue + rnd() * 0.02, 0.5, light + rnd() * 0.05 ).multiplyScalar( 0.35 + 0.65 * depth * depth );   // darker inside the crown = baked occlusion
+			e.set( rnd() * 6.28, rnd() * 6.28, 0 ); const s = 0.055 + rnd() * 0.035, v = [ [ 0, - s ], [ s * 0.55, 0 ], [ 0, s ], [ - s * 0.55, 0 ] ].map( ( [ x, y ] ) => new THREE.Vector3( x, y, 0 ).applyEuler( e ).add( q ) );
+			const j = new THREE.Vector3( rnd() - 0.5, rnd() - 0.5, rnd() - 0.5 ).multiplyScalar( 0.9 ).add( n ).normalize();
+			for ( const k of [ 0, 1, 2, 0, 2, 3 ] ) { pos.push( v[ k ].x, v[ k ].y, v[ k ].z ); nor.push( j.x, j.y, j.z ); col.push( c.r, c.g, c.b ); }
+		} }
+	const g = new THREE.BufferGeometry().setAttribute( 'position', new THREE.Float32BufferAttribute( pos, 3 ) ).setAttribute( 'normal', new THREE.Float32BufferAttribute( nor, 3 ) ).setAttribute( 'color', new THREE.Float32BufferAttribute( col, 3 ) );
+	const crown = new THREE.Mesh( g, leafMat ), tree = new THREE.Group(); tree.add( wood, crown ); for ( const m of tree.children ) m.castShadow = m.receiveShadow = true;
+	return tree;
+}
+const variants = [ 4, 19, 31 ].map( makeTree ); rnd( 5 );
+for ( let i = 0; i < 8; i ++ ) {
+	const x = - 14 + i * 4, z = - 8 - ( i % 3 ) * 6, t = variants[ ( i * 2 + ( i >> 2 ) ) % 3 ].clone();
+	t.position.set( x, 0, z ); t.rotation.y = rnd() * 6.28; t.scale.setScalar( 1.15 + rnd() * 0.35 ); scene.add( t ); contact( x, z, 0.5, 0.5, 0.8, 0.5, true );
+}
+
+// ---------- Gold ball: real metal that reflects its own surroundings ----------
+{
+	const target = new THREE.WebGLCubeRenderTarget( 512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter } );
+	const probe = new THREE.CubeCamera( 0.1, 500, target ); probe.position.set( BALL.x, BALL.r, BALL.z ); scene.add( probe );
+	contact( BALL.x, BALL.z, 0.45, 0.45, 0.45, 0.85, true );
+	probe.update( renderer, scene ); scene.remove( probe );
+	const smudge = canvas( 512, 512, ( g, s ) => { g.fillStyle = 'rgb(0,120,0)'; g.fillRect( 0, 0, s, s ); spots( g, s, 90, 15, 80, () => rnd() > 0.5 ? '0,220,0,0.35' : '0,50,0,0.35' ); } );
+	add( new THREE.SphereGeometry( BALL.r, 64, 48 ), new THREE.MeshStandardMaterial( { color: 0xffd891, metalness: 1, roughness: 0.42, roughnessMap: tex( smudge, 2, 1, false ), envMap: target.texture, envMapIntensity: 0.6 } ), BALL.x, BALL.r, BALL.z );
+}
+
+renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;   // nothing moves: draw the shadow map once
+addEventListener( 'resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize( innerWidth, innerHeight ); } );
+renderer.setAnimationLoop( () => renderer.render( scene, camera ) );
+</script></body></html>

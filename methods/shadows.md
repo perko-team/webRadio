@@ -2,7 +2,7 @@
 
 Contents: Clean soft shadows · Cascaded sun shadows · Contact shadows · Screen-space contact shadows
 
-Version note: `PCFSoftShadowMap` was deprecated in r182 and removed. `PCFShadowMap` is now soft by itself. Use it, or `VSMShadowMap` for wide blur.
+Version note: `PCFSoftShadowMap` was deprecated in r182. In r188 the constant still exists, but the renderer warns and uses `PCFShadowMap`. `PCFShadowMap` is now soft by itself. Use it, or `VSMShadowMap` for wide blur.
 
 ## Clean soft shadows
 
@@ -26,7 +26,7 @@ sun.shadow.intensity = 0.95;
 scene.traverse( o => { if ( o.isMesh ) { o.castShadow = o !== ground; o.receiveShadow = true; } } );
 ```
 
-**Parameters:** Texel size = frustum width / map size, so 12 m / 2048 = 6 mm. `shadow.intensity` lightens shadows without extra ambient.
+**Parameters:** Texel size = frustum width / map size, so 12 m / 2048 = 6 mm. Scale `normalBias` with it: start at about 5 texels (0.03 here, 0.12 for a 48 m frustum), more with a larger `radius`. `shadow.intensity` lightens shadows without extra ambient.
 **Performance:** Cost is one depth render per light (six for point lights). Set `shadowMap.autoUpdate = false` for static scenes and trigger `needsUpdate`.
 **Mistakes:** A 500 m frustum for a 10 m scene. Large negative `bias`, which detaches the shadow. Forgetting `receiveShadow`.
 
@@ -76,7 +76,7 @@ const blob = new THREE.Mesh( new THREE.PlaneGeometry( 2.6, 2.6 ), new THREE.Mesh
 blob.rotation.x = - Math.PI / 2; blob.position.set( mesh.position.x, 0.01, mesh.position.z ); blob.renderOrder = 1; scene.add( blob );
 ```
 
-**Parameters:** Center opacity and radius. Soft, large objects need a wider falloff.
+**Parameters:** For boxes, draw a rectangle with `g.filter = 'blur(12px)'` in place of the radial gradient, with the footprint's proportions. Center opacity and radius. Soft, large objects need a wider falloff.
 **Performance:** Almost free.
 **Mistakes:** Z-fighting when the plane lies exactly on the ground. A hard edge.
 

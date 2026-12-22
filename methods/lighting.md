@@ -81,9 +81,10 @@ Object.assign( sun.shadow.camera, { left: - 14, right: 14, top: 14, bottom: - 14
 renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.05;
 ```
 
+**With `Sky`:** the sky needs a lower exposure, so the sun must be stronger. Working set: AgX exposure 0.55, sun 13, `environmentIntensity` 0.55, elevation 10°, `mieCoefficient` 0.003, fog density 0.017. Full scene: examples/cinematic.html.
 **Parameters:** Elevation controls shadow length: shadow = height / tan(elevation).
 **Performance:** Long shadows need a larger shadow frustum, so consider `SunLight` cascades (shadows.md).
-**Mistakes:** Making everything orange, including shadows. The warm and cool contrast is what sells it.
+**Mistakes:** Neon green or blue surfaces contain almost no red, so they cannot show warm light: fix base color first. Making everything orange, including shadows. The warm and cool contrast is what sells it.
 
 ## Blue hour and night
 
@@ -140,7 +141,7 @@ renderer.toneMapping = THREE.AgXToneMapping;
 
 **Parameters:** `emissiveIntensity` 1 to 3 window, 5 to 20 bulb.
 **Performance:** Emissive itself is free. Only the companion lights cost.
-**Mistakes:** Expecting emissive to light other objects: it does not, unless you use SSGI, probes or baking. All windows with the same brightness.
+**Mistakes:** A point light right in front of a window burns a hotspot into the wall: use a spot light aimed outward and down. Expecting emissive to light other objects: it does not, unless you use SSGI, probes or baking. All windows with the same brightness.
 
 ## Area lights
 

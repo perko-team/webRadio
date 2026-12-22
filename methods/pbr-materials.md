@@ -2,7 +2,7 @@
 
 Contents: Physically plausible base values · Metal that reads as metal · Clearcoat · Fabric with sheen · Glass and liquids
 
-Reference values (Filament guide, sRGB hex, use as `color` with `metalness: 1`): silver #f7f4e8, aluminum #e8eaea, titanium #c1baaf, iron #c4c6c6, platinum #d3cec6, gold #ffd891, brass #f9e596, copper #f7bc9e.
+Reference values (Filament guide, sRGB hex, use as `color` with `metalness: 1`): silver #f7f4e8, aluminum #e8eaea, titanium #c1baaf, iron #c4c6c6, platinum #d3cec6, gold #ffd891, brass #f9e596, copper #f7bc9e. AgX desaturates bright metals: if gold looks pale, use a deeper color such as #ffc766, or ACES.
 IOR: water 1.33, skin 1.4, plastic and glass 1.5 to 1.58, hair 1.55. Default is 1.5 (4% reflectance).
 
 ## Physically plausible base values
