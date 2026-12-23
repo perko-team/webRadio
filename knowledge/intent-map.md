@@ -82,6 +82,17 @@ Word that names a wish (realistic, nicer, cinematic) = diagnose first. Word that
 ### "sunset / golden hour" / "שקיעה", "שעת זהב"
 - Methods: lighting (Golden hour), atmosphere-environment (Sky), environment-maps (Environment from the scene sky).
 
+### "wet / after the rain / puddles" / "רטוב", "אחרי הגשם", "שלוליות"
+- Means: dark ground with mirror-like patches that catch lamps and sky.
+- Causes: one roughness value for everything; wet areas not darkened; nothing bright to reflect.
+- Terms: puddle mask, roughness map, planar reflection.
+- Methods: roughness-metalness (Wet surfaces and puddles), environment-maps, water (Planar reflection), lighting (Blue hour and night).
+
+### "lanterns that really glow" / "עששיות שבאמת מאירות", "מואר מבפנים"
+- Causes: uniform emissive; no light source at the lamp; no bloom; surroundings too bright.
+- Terms: translucent shell, practical light, emissive, bloom.
+- Methods: lighting (Shells lit from inside, Emissive and practical lights), post-processing (Bloom).
+
 ### "night / blue hour" / "לילה", "דמדומים"
 - Methods: lighting (Blue hour), shaders-procedural (Lit facade), post-processing (Bloom), animation-vfx (Light trails).
 

@@ -4,10 +4,10 @@ Open only the file you need. Each technique has: Does, Use when, Fixes, Needs, S
 
 - [textures-uv.md](textures-uv.md): UV scale, tiling, triplanar, color space, texture filtering
 - [pbr-materials.md](pbr-materials.md): base color ranges, metals, clearcoat, fabric, glass
-- [roughness-metalness.md](roughness-metalness.md): roughness variation, edge wear, peeling paint, per-instance variation
+- [roughness-metalness.md](roughness-metalness.md): roughness variation, edge wear, peeling paint, wet surfaces and puddles, per-instance variation
 - [surface-relief.md](surface-relief.md): normal, bump, displacement, parallax
 - [environment-maps.md](environment-maps.md): HDRI, studio environment, sky as environment, local reflections
-- [lighting.md](lighting.md): baseline, three-point, golden hour, blue hour, emissive, area lights, probes, lightmaps
+- [lighting.md](lighting.md): baseline, three-point, golden hour, blue hour, emissive, lanterns, Fresnel rim, area lights, probes, lightmaps
 - [shadows.md](shadows.md): soft, cascaded, contact, screen-space
 - [ambient-occlusion.md](ambient-occlusion.md): AO map, GTAO, WebGL options
 - [color-tonemapping.md](color-tonemapping.md): tone mapping, exposure, grading, LUT

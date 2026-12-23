@@ -1,6 +1,6 @@
 # Lighting systems
 
-Contents: Lighting baseline · Three-point lighting · Golden hour · Blue hour and night · Emissive and practical lights · Area lights · Baked bounce light with probes · Light mapping
+Contents: Lighting baseline · Three-point lighting · Golden hour · Blue hour and night · Emissive and practical lights · Shells lit from inside · Fresnel rim on materials · Area lights · Baked bounce light with probes · Light mapping
 
 ## Lighting baseline
 
@@ -142,6 +142,62 @@ renderer.toneMapping = THREE.AgXToneMapping;
 **Parameters:** `emissiveIntensity` 1 to 3 window, 5 to 20 bulb.
 **Performance:** Emissive itself is free. Only the companion lights cost.
 **Mistakes:** A point light right in front of a window burns a hotspot into the wall: use a spot light aimed outward and down. Expecting emissive to light other objects: it does not, unless you use SSGI, probes or baking. All windows with the same brightness.
+
+## Shells lit from inside
+
+**Does:** Makes thin paper, fabric or wax glow as if a lamp sits inside: bright near the flame, darker towards the outline and at the ribs.
+**Use when:** Paper lanterns, lampshades, tents, candles.
+**Fixes:** Lanterns that are evenly bright blobs, or painted balls that light nothing.
+**Needs:** Emissive that depends on view angle and distance to the flame, plus a real `PointLight`.
+**Steps:**
+1. Compute the glow from the angle: seen at a grazing angle, light crosses more paper and gets weaker and redder.
+2. Fade it with height from the flame, and darken the ribs.
+3. Put a `PointLight` at the same place in the same color, so that the surroundings receive the light.
+
+```js run=webgl
+const paper = new THREE.MeshStandardMaterial( { color: 0xb5531c, roughness: 0.9 } );
+paper.onBeforeCompile = ( shader ) => {
+	shader.vertexShader = shader.vertexShader.replace( '#include <common>', '#include <common>\nvarying vec3 vShell;' ).replace( '#include <begin_vertex>', '#include <begin_vertex>\nvShell = position;' );
+	shader.fragmentShader = shader.fragmentShader.replace( '#include <common>', '#include <common>\nvarying vec3 vShell;' ).replace( '#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
+		float facing = abs( dot( normal, normalize( vViewPosition ) ) );
+		float flame = exp( - pow( ( vShell.y + 0.12 ) * 2.2, 2.0 ) );                     // flame a little below the center
+		float rib = smoothstep( 0.0, 0.25, abs( fract( vShell.y * 11.0 ) - 0.5 ) );
+		totalEmissiveRadiance += mix( vec3( 0.75, 0.14, 0.02 ), vec3( 1.0, 0.6, 0.2 ), facing * flame ) * ( 0.25 + 1.9 * pow( facing, 1.5 ) * flame ) * ( 0.45 + 0.55 * rib );` );
+};
+const lantern = new THREE.Mesh( new THREE.SphereGeometry( 0.5, 48, 48 ).scale( 1, 1.25, 1 ), paper ); lantern.position.set( 1.5, 2.1, 0.6 );
+const flameLight = new THREE.PointLight( 0xff9a45, 14, 9 ); lantern.add( flameLight ); scene.add( lantern );      // leave lantern.castShadow off, or the shell blocks its own light
+scene.background = new THREE.Color( 0x141a30 ); sun.intensity = 0.4; sun.color.set( 0x8fa4d8 );
+```
+
+**Parameters:** The `1.9` is brightness: above 1 it is caught by bloom. The exponent on `facing` sets how dark the outline gets. Rib count 11 per meter.
+**Performance:** Shader cost is small. Every point light costs on all materials: give real lights to the nearest few lanterns only.
+**Mistakes:** Uniform emissive, which hides the form. Glow without a light, so the wall next to it stays dark. For objects lit from outside (leaves, skin), use translucency from character-rendering.md.
+
+## Fresnel rim on materials
+
+**Does:** Adds a soft bright edge where a surface turns away from the camera.
+**Use when:** Dark objects melt into a dark background, stylized or night scenes, and a real light from behind is not practical.
+**Fixes:** Lost outlines, dull round props.
+**Needs:** View direction and normal, a color taken from the sky or a visible lamp.
+**Steps:**
+1. First try a real rim light (Three-point): it reacts to form and shadow.
+2. Otherwise add `pow( 1 - dot( N, V ), 4 )` times a sky color.
+3. Weight it by the up direction, so that undersides stay dark.
+
+```js run=webgl
+const rimmed = new THREE.MeshStandardMaterial( { color: 0x7a1f1a, roughness: 0.6 } );
+rimmed.onBeforeCompile = ( shader ) => {
+	shader.fragmentShader = shader.fragmentShader.replace( '#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
+		float rimEdge = pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 4.0 );
+		float rimUp = 0.5 + 0.5 * inverseTransformDirection( normal, viewMatrix ).y;
+		totalEmissiveRadiance += vec3( 0.55, 0.6, 1.0 ) * rimEdge * rimUp * 0.8;` );
+};
+mesh.material = rimmed; scene.background = new THREE.Color( 0x141a30 ); sun.intensity = 0.8;
+```
+
+**Parameters:** Exponent 3 wide to 6 thin. Strength 0.2 to 0.8.
+**Performance:** Free.
+**Mistakes:** Flat walls and floors: at grazing angles the whole face lights up, so use it on rounded objects. White rim everywhere, which looks like a hologram.
 
 ## Area lights
 

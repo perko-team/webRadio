@@ -22,7 +22,7 @@ Ask a question only if the answer changes the work and cannot be found in the co
 
 ## Name the effect and its place
 
-Weak: "add more detail". Strong: "displacement mapping on the underside of the island, so it becomes craggy rock". Give every technique one job and one place. This also applies when you hand work to other agents or write a prompt for the user: one term, one location, one visible result.
+Weak: "add more detail". Strong: "displacement mapping on the underside of the island, so it becomes craggy rock". Give every technique one job and one place. Add one technique at a time and look at the render before the next: this shows which one helped and which one broke the exposure. This also applies when you hand work to other agents or write a prompt for the user: one term, one location, one visible result.
 
 When a scene is still a set of boxes, fix it in this order: layout and proportions, silhouette, light, materials, atmosphere, small props, post effects. Words from the subject's own field count as much as graphics words: "stepped massing" for towers, "knotted pine" for a cabin.
 

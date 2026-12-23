@@ -1,6 +1,6 @@
 # Roughness and metalness
 
-Contents: Roughness variation · Edge wear and exposed layers · Variation between instances
+Contents: Roughness variation · Edge wear and exposed layers · Wet surfaces and puddles · Variation between instances
 
 ## Roughness variation
 
@@ -72,6 +72,42 @@ mesh.material = material;
 **Parameters:** First threshold (0.50) is how much paint is gone. Width between thresholds is border softness. Noise stretch follows the wood direction.
 **Performance:** About five noise evaluations per pixel, 32 hashes. Bake to a texture for large areas on mobile.
 **Mistakes:** Wear spread evenly everywhere. Real wear sits on edges, handles and areas exposed to rain: multiply the mask by baked curvature, AO or height. Changing only color and not roughness.
+
+## Wet surfaces and puddles
+
+**Does:** Splits one surface into wet and dry: puddles turn dark, flat and mirror-like, the rest stays matt.
+**Use when:** Streets after rain, docks, decks by water, night scenes with lamps that should reflect.
+**Fixes:** "Wet" ground that is evenly shiny, or puddles painted as gray patches.
+**Needs:** A noise mask, and something to reflect: environment map, lamps or a planar reflection.
+**Steps:**
+1. Build one mask and use it for all channels.
+2. Inside it, darken the base color, drop roughness to about 0.05 and flatten the normal, because water fills the relief.
+3. Add a wider damp border: darker, but still rough.
+
+```js run=webgl
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+scene.environment = new THREE.PMREMGenerator( renderer ).fromScene( new RoomEnvironment(), 0.04 ).texture; scene.environmentIntensity = 0.5;
+const material = new THREE.MeshStandardMaterial( { map: maps.map, normalMap: maps.normalMap, roughness: 0.85 } );
+material.onBeforeCompile = ( shader ) => {
+	shader.vertexShader = shader.vertexShader.replace( '#include <common>', '#include <common>\nvarying vec3 vWetPos;' ).replace( '#include <fog_vertex>', '#include <fog_vertex>\nvWetPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;' );
+	shader.fragmentShader = shader.fragmentShader
+		.replace( '#include <common>', /* glsl */`#include <common>
+			varying vec3 vWetPos; float puddle, damp;
+			float wh( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1030 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x ); }
+			float wn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( wh( i ), wh( i + vec2( 1, 0 ) ), f.x ), mix( wh( i + vec2( 0, 1 ) ), wh( i + 1.0 ), f.x ), f.y ); }` )
+		.replace( '#include <map_fragment>', /* glsl */`#include <map_fragment>
+			float level = wn( vWetPos.xz * 0.6 + 40.0 ) * 0.65 + wn( vWetPos.xz * 1.7 + 40.0 ) * 0.25 + wn( vWetPos.xz * 5.0 + 40.0 ) * 0.1;
+			puddle = smoothstep( 0.52, 0.56, level ); damp = smoothstep( 0.42, 0.54, level );
+			diffuseColor.rgb *= mix( 1.0, 0.45, damp );` )
+		.replace( '#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( mix( roughnessFactor, 0.6, damp ), 0.05, puddle );' )
+		.replace( '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize( mix( normal, nonPerturbedNormal, smoothstep( 0.44, 0.52, level ) ) );   // flat before it gets glossy' );
+};
+ground.material = material;
+```
+
+**Parameters:** Threshold 0.52 is how much is under water (lower gives more). `0.45` is how dark wet material gets: wood and soil darken a lot, metal and plastic hardly.
+**Performance:** Three noise evaluations per pixel.
+**Mistakes:** Changing only roughness: without the darkening it looks like plastic film. Nothing to reflect, which leaves gray patches. Flattening the normal with the same threshold as the gloss, which draws a white line around every puddle. Puddles on walls and slopes: limit the mask to surfaces that face up. With height data, let puddles fill the low places.
 
 ## Variation between instances
 

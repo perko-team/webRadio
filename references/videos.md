@@ -1,8 +1,8 @@
 # Reference videos
 
-Five short vertical videos supplied by the owner of this skill as uploaded files. All five were watched completely: transcript of the speech plus one frame per second. The notes below are distilled, not transcribed. File names are the uploaded names, because no public links were given.
+Seven short vertical videos supplied by the owner of this skill: V1 to V5 as uploaded files, named as uploaded, V6 and V7 as public links. For all of them the speech was transcribed and one frame per second was viewed. The notes below are distilled, not transcribed.
 
-Shared limits: none of the videos shows code, parameter values or a Three.js version. Two do not mention Three.js in the prompt (V1, V2). Each ends by offering a guide in exchange for a comment: that guide was not available and is not part of this knowledge. The effect shown in a video is a demonstration by its maker, not proof of how it was built. All implementation details in `methods/` come from research and tests.
+Shared limits: V1 to V6 show no code, parameter values or Three.js version. V7 shows one short line per effect. Two do not mention Three.js in the prompt (V1, V2). V1 to V5 and V7 offer a guide in exchange for a comment: that guide was not available and is not part of this knowledge. The effect shown in a video is a demonstration by its maker, not proof of how it was built. All implementation details in `methods/` come from research and tests.
 
 Confidence: terms and intended visual result, high (seen and heard). Implementation, not provided by the videos.
 
@@ -34,3 +34,18 @@ Point: give every term a job and a place. Work is split between agents, one term
 Prompt: a pirate cove in Three.js. First result: toy set.
 - 0:07 Procedural Texture, 0:09 Tile Color Variation, 0:12 Peeling Paint, 0:15 Interior Mapping, 0:17 Displacement Mapping, 0:21 Texture Splatting, 0:23 Alpha Mask, 0:26 Decal Projection, 0:28 Physically Based Rendering, 0:32 Soft Shadows, 0:34 Caustics, 0:37 Planar Reflection, 0:39 Atmospheric Scattering, 0:42 Emissive Material, 0:44 Bioluminescence
 Point: "realistic" can mean anything. Name the detail you can picture. Most effects already have a name.
+
+## V6 jungle cabin (https://www.instagram.com/reel/DhPKVtHNrFF/, 46 s, December 2026)
+Prompt: a jungle cabin. First result: low-poly, flat colors, solid blue water.
+- 0:06 Displacement Mapping (cliffs), 0:09 Fractal Trees, 0:12 Alpha Masking (leaves, ferns, vines), 0:16 Procedural Textures (wood, bark, moss), 0:19 Soft Shadows, PCSS (railing on the deck), 0:22 Ambient Occlusion, GTAO (its maker calls it the subtlest), 0:26 Planar Reflection (pool), 0:29 Flow Map (ripples and foam), 0:32 Particle System (mist, spray), 0:36 Volumetric Lighting (morning haze), 0:40 Emissive and Bloom (lanterns)
+Point: same scene, same sun, one effect at a time, camera moved to the place where that effect shows. Seen in the frames: the largest jumps come from foliage and from water, the smallest from AO.
+
+## V7 ramen shop by the water (https://www.instagram.com/reel/DhRIGUrO5hi/, 40 s, December 2026)
+Before: clean colors in daylight. After: dusk, wet deck, glowing lanterns.
+- 0:04 Procedural Noise, 0:06 Normal Mapping (plank grooves), 0:09 Roughness Map (wet here, dry there), 0:12 Ambient Occlusion, 0:14 Soft Directional Shadows (stools stop floating), 0:17 Subsurface Scattering (lanterns lit from inside), 0:20 Planar Reflection, 0:23 Water Caustics (on sunken stones), 0:26 Fresnel Rim Light, 0:28 Volumetric Fog, 0:31 Emissive Bloom (neon), 0:34 ACES Filmic Tone Mapping
+Point: materials first, then light and water, then fog, bloom and tone mapping. Turn on one at a time and look at the render before the next.
+Check before copying its on-screen lines:
+- `new GTAOPass( scene, camera )` was removed in r188 (versions.md).
+- `new UnrealBloomPass( size, 0.135, 0.4 )` leaves out the fourth argument, `threshold`. Always pass it.
+- "Volumetric fog" is shown as `mix( color, fog, depth )`: that is distance fog, here called aerial perspective.
+- Tone mapping last is good for a demonstration. While building, choose it first, because it changes how every other value looks (SKILL.md, Order of impact).
